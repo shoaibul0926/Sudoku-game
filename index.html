@@ -334,9 +334,24 @@
     z-index:5;
   }
   .toast.show{ opacity:1; transform:translate(-50%,0); }
+
+  /* ---------- Mute button ---------- */
+  .mute-btn{
+    position:fixed; top:14px; right:14px; z-index:50;
+    background:rgba(20,15,9,.7);
+    border:1px solid var(--brass-dark);
+    color:var(--brass-bright);
+    border-radius:50%;
+    width:34px; height:34px;
+    font-size:15px;
+    cursor:pointer;
+    line-height:1;
+  }
+  .mute-btn:hover{ border-color:var(--brass); }
 </style>
 </head>
 <body>
+<button id="muteBtn" class="mute-btn" title="Toggle sound">🔊</button>
 <div id="app">
 
   <!-- ===================== MAIN MENU ===================== -->
@@ -457,6 +472,7 @@
      AUDIO
   ======================================================== */
   let audioCtx = null;
+  let muted = localStorage.getItem("sudokuMuted") === "1";
   function getCtx(){
     if(!audioCtx){
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -465,6 +481,7 @@
     return audioCtx;
   }
   function tone(freq, dur, type, gainVal, delay){
+    if(muted) return;
     type = type || "sine"; gainVal = gainVal===undefined?0.2:gainVal; delay = delay||0;
     try{
       const ctx = getCtx();
@@ -493,6 +510,32 @@
       tone(1318.5, 0.6, "sine", 0.1, 0.56);
     }
   };
+
+  /* ---------- Ambient background music ----------
+     A slow, sparse, softly-cycling pentatonic phrase — meant to sit almost
+     unnoticed behind the puzzle, not to be a "track" you'd hum along to. */
+  const AMBIENT_NOTES = [261.63, 329.63, 392.00, 466.16, 392.00, 329.63]; // C4 E4 G4 Bb4 G4 E4
+  let bgTimer = null, bgStep = 0;
+  function playBgStep(){
+    tone(AMBIENT_NOTES[bgStep % AMBIENT_NOTES.length], 2.0, "sine", 0.025, 0);
+    bgStep++;
+  }
+  function startBgMusic(){
+    if(bgTimer) return;
+    playBgStep();
+    bgTimer = setInterval(playBgStep, 2400);
+  }
+  function stopBgMusic(){
+    if(bgTimer){ clearInterval(bgTimer); bgTimer = null; }
+  }
+
+  const muteBtn = document.getElementById("muteBtn");
+  muteBtn.textContent = muted ? "🔇" : "🔊";
+  muteBtn.addEventListener("click", ()=>{
+    muted = !muted;
+    localStorage.setItem("sudokuMuted", muted ? "1" : "0");
+    muteBtn.textContent = muted ? "🔇" : "🔊";
+  });
 
   /* ========================================================
      SUDOKU ENGINE
@@ -702,6 +745,7 @@
     computeConflicts();
     renderBoard();
     showScreen("game");
+    startBgMusic();
   }
 
   function buildPuzzle(cfg){
@@ -971,6 +1015,7 @@
 
   function onWin(){
     stopTimer();
+    stopBgMusic();
     sfx.win();
     const m = Math.floor(state.seconds/60);
     const s = state.seconds%60;
@@ -1096,6 +1141,7 @@
     btn.addEventListener("click", ()=>{
       sfx.click();
       stopTimer();
+      stopBgMusic();
       const target = btn.dataset.back;
       if(target === "menu") showScreen("menu");
       else showScreen("menu"); // "auto" from game always returns to main menu
